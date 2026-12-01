@@ -12,6 +12,7 @@
 #include "GPU/GPUCommonHW.h"
 #include "GPU/Common/SplineCommon.h"
 #include "GPU/Common/DrawEngineCommon.h"
+#include "GPU/Common/PpgpuHooks.h"
 #include "GPU/Common/TextureCacheCommon.h"
 #include "GPU/Common/FramebufferManagerCommon.h"
 
@@ -1046,16 +1047,18 @@ void GPUCommonHW::Execute_Prim(u32 op, u32 diff) {
 #endif
 
 	// If certain conditions are true, do frustum culling.
-	bool passCulling = PASSES_CULLING && !discardLines;
+	bool passCulling = (PASSES_CULLING || !g_ppgpuCpuCull) && !discardLines;
 	if (passCulling && !(flags & ClipInfoFlags::Valid)) {
 		flags = DrawEngineCommon::UncheckedClipInfoFlags();
 	}
 	if (!passCulling && !discardLines) {
 		// Do software culling.
+		g_ppgpuCullTested++;
 		if (drawEngineCommon_->TestBoundingBoxFast(gstate_c.cullMatrix, verts, inds, count, decoder, vertexType, &flags, drawEngineCommon_->CpuCullSupported())) {
 			passCulling = true;
 		} else {
 			gpuStats.perFrame.numCulledDraws++;
+			g_ppgpuCullCulled++;
 		}
 	}
 
@@ -1159,17 +1162,19 @@ void GPUCommonHW::Execute_Prim(u32 op, u32 diff) {
 				canExtend = isTriangle;
 			}
 
-			bool passCulling = onePassed || PASSES_CULLING;
+			bool passCulling = onePassed || PASSES_CULLING || !g_ppgpuCpuCull;
 			ClipInfoFlags flags{};
 			if (passCulling) {
 				flags = DrawEngineCommon::UncheckedClipInfoFlags();
 			}
 			if (!passCulling) {
 				// Do software culling.
+				g_ppgpuCullTested++;
 				if (drawEngineCommon_->TestBoundingBoxFast(gstate_c.cullMatrix, verts, inds, count, decoder, vertexType, &flags, drawEngineCommon_->CpuCullSupported())) {
 					passCulling = true;
 				} else {
 					gpuStats.perFrame.numCulledDraws++;
+					g_ppgpuCullCulled++;
 				}
 			}
 			if (passCulling) {

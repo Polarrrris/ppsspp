@@ -586,6 +586,13 @@ static bool CPU_Init(FileLoader *fileLoader, IdentifiedFileType type, std::strin
 		HLEPlugins::Init();
 	}
 
+	// An embedder may ask for the PSP-2000 extra RAM for its own use, as for homebrew above:
+	// mapped, but outside the user partition, so the kernel keeps heaps and stacks below it.
+	if (g_CoreParameter.mapExtraRam && Memory::g_PSPModel != PSP_MODEL_FAT && Memory::g_MemorySize == Memory::RAM_NORMAL_SIZE) {
+		Memory::g_MemorySize = Memory::RAM_DOUBLE_SIZE;
+		Memory::g_UserPartitionSize = Memory::RAM_NORMAL_SIZE;
+	}
+
 	Memory::MemMapSetupFlags memMapFlags = Memory::MemMapSetupFlags::Default;
 	if (g_CoreParameter.compat.flags().NullPageValid) {
 		memMapFlags = Memory::MemMapSetupFlags::AllocNullPage;

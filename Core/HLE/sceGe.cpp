@@ -34,6 +34,7 @@
 #include "Core/Reporting.h"
 #include "Core/System.h"
 #include "Core/HLE/sceGe.h"
+#include "GPU/Common/PpgpuHooks.h"
 #include "Core/HLE/sceKernelMemory.h"
 #include "Core/HLE/sceKernelThread.h"
 #include "Core/HLE/sceKernelInterrupt.h"
@@ -303,6 +304,11 @@ void __GeShutdown() {
 }
 
 bool __GeTriggerSync(GPUSyncType type, int id, u64 atTicks) {
+	if (g_ppgpuGeDeferHle) {
+		std::lock_guard<std::mutex> guard(g_ppgpuGeDeferredMutex);
+		g_ppgpuGeDeferred.push_back([type, id, atTicks] { __GeTriggerSync(type, id, atTicks); });
+		return true;
+	}
 	u64 userdata = (u64)id << 32 | (u64)type;
 	s64 future = atTicks - CoreTiming::GetTicks(currentMIPS);
 	if (type == GPU_SYNC_DRAW) {
@@ -330,6 +336,11 @@ void __GeCancelRaisedInterrupts(bool interruptRunning) {
 }
 
 bool __GeTriggerInterrupt(int listid, u32 pc, u64 atTicks) {
+	if (g_ppgpuGeDeferHle) {
+		std::lock_guard<std::mutex> guard(g_ppgpuGeDeferredMutex);
+		g_ppgpuGeDeferred.push_back([listid, pc, atTicks] { __GeTriggerInterrupt(listid, pc, atTicks); });
+		return true;
+	}
 	GeInterruptData intrdata;
 	intrdata.listid = listid;
 	intrdata.pc = pc;

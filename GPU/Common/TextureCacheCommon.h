@@ -195,6 +195,7 @@ struct TexCacheEntry {
 #endif
 	int lastFrame;
 	int lastSyncDomain;
+	int lastHashFrame = 0;  // pphle: frame of the latest content hash (g_ppgpuTexRehashFrames)
 	// Bytes of host memory the texture takes, set when it's built. See EstimateTexMemoryUsage.
 	u32 hostMemorySize = 0;
 

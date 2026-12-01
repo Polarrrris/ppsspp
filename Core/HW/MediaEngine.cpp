@@ -241,7 +241,9 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
 		if (size > 0)
 			mpeg->m_decodingsize = size;
 	}
-	return size;
+	// Nothing buffered: end of data. Old FFmpeg took a 0 return as EOF; newer
+	// versions don't, and av_read_frame then retries forever.
+	return size > 0 ? size : AVERROR_EOF;
 }
 
 bool MediaEngine::SetupStreams() {

@@ -1418,6 +1418,9 @@ void FramebufferManagerCommon::UpdateFromMemory(u32 addr, int size) {
 }
 
 void FramebufferManagerCommon::DrawPixels(VirtualFramebuffer *vfb, int dstX, int dstY, const u8 *srcPixels, GEBufferFormat srcPixelFormat, int srcStride, int width, int height, RasterChannel channel, const char *tag) {
+	static const bool ppgpuDpTrace = getenv("PPGPU_DPTRACE") != nullptr;  // lcs-ppgpu debug
+	if (ppgpuDpTrace)
+		fprintf(stderr, "[dp] %s vfb %08x %dx%d at %d,%d size %dx%d chan %d\n", tag, vfb ? vfb->fb_address : 0, vfb ? vfb->width : 0, vfb ? vfb->height : 0, dstX, dstY, width, height, (int)channel);
 	textureCache_->ForgetLastTexture();
 	float u0 = 0.0f, u1 = 1.0f;
 	float v0 = 0.0f, v1 = 1.0f;
@@ -1990,8 +1993,8 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 
 		float u0 = offsetX / (float)vfb->bufferWidth;
 		float v0 = offsetY / (float)vfb->bufferHeight;
-		float u1 = (480.0f + offsetX) / (float)vfb->bufferWidth;
-		float v1 = (272.0f + offsetY) / (float)vfb->bufferHeight;
+		float u1 = ((float)displaySourceWidth_ + offsetX) / (float)vfb->bufferWidth;
+		float v1 = ((float)displaySourceHeight_ + offsetY) / (float)vfb->bufferHeight;
 
 		//clip the VR framebuffer to keep the aspect ratio
 		if (IsVREnabled() && !IsFlatVRGame() && !IsGameVRScene()) {
@@ -2934,6 +2937,9 @@ void FramebufferManagerCommon::ApplyClearToMemory(int x1, int y1, int x2, int y2
 }
 
 bool FramebufferManagerCommon::NotifyBlockTransferBefore(u32 dstBasePtr, int dstStride, int dstX, int dstY, u32 srcBasePtr, int srcStride, int srcX, int srcY, int width, int height, int bpp, u32 skipDrawReason) {
+	static const bool ppgpuDpTrace = getenv("PPGPU_DPTRACE") != nullptr;  // lcs-ppgpu debug
+	if (ppgpuDpTrace)
+		fprintf(stderr, "[bt] %08x/%d %d,%d <- %08x/%d %d,%d size %dx%d bpp %d\n", dstBasePtr, dstStride, dstX, dstY, srcBasePtr, srcStride, srcX, srcY, width, height, bpp);
 	if (!useBufferedRendering_) {
 		return false;
 	}

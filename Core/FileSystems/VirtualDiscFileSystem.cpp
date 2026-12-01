@@ -385,8 +385,15 @@ int VirtualDiscFileSystem::OpenFile(std::string filename, FileAccess access, con
 		int fileIndex = getFileListIndex(sectorStart,readSize);
 		if (fileIndex == -1)
 		{
-			ERROR_LOG(Log::FileSystem, "VirtualDiscFileSystem: sce_lbn used without calling fileinfo.");
-			return 0;
+			// Not the start of a known file: raw access to a range of the disc (e.g. a game
+			// opening the whole disc, sce_lbn0x0_size<disc size>, and streaming from the LBNs
+			// fileinfo gave it). Reads map onto whichever files cover those sectors.
+			WARN_LOG(Log::FileSystem, "VirtualDiscFileSystem: sce_lbn %08x+%08x spans the disc", sectorStart, readSize);
+			entry.fileIndex = (u32)-1;
+			entry.startOffset = (u64)sectorStart * 2048;
+			u32 newHandle = hAlloc->GetNewHandle();
+			entries[newHandle] = entry;
+			return newHandle;
 		}
 		entry.fileIndex = (u32)fileIndex;
 
@@ -462,6 +469,8 @@ size_t VirtualDiscFileSystem::SeekFile(u32 handle, s64 position, FileMove type) 
 				case FILEMOVE_END:      entry.curOffset = entry.size + position;        break;
 				}
 
+				if (entry.fileIndex == (u32)-1)
+					return entry.curOffset;
 				u32 off = entry.startOffset + entry.curOffset;
 				entry.Seek(off, FILEMOVE_BEGIN);
 				return entry.curOffset;
@@ -558,6 +567,12 @@ size_t VirtualDiscFileSystem::ReadFile(u32 handle, u8 *pointer, s64 size, int &u
 			size = newSize;
 		}
 
+		if (iter->second.type == VFILETYPE_LBN && iter->second.fileIndex == (u32)-1) {
+			const size_t bytesRead = ReadDiscSpan(iter->second.startOffset + iter->second.curOffset, pointer, size);
+			iter->second.curOffset += bytesRead;
+			return bytesRead;
+		}
+
 		size_t bytesRead = iter->second.Read(pointer, size);
 		iter->second.curOffset += bytesRead;
 		return bytesRead;
@@ -566,6 +581,55 @@ size_t VirtualDiscFileSystem::ReadFile(u32 handle, u8 *pointer, s64 size, int &u
 		ERROR_LOG(Log::FileSystem,"VirtualDiscFileSystem: Cannot read file that hasn't been opened: %08x", handle);
 		return 0;
 	}
+}
+
+// Reads disc bytes [offset, offset+size) from the files laid out on the virtual disc, zero-filling
+// the gaps between them, as a real disc read would return.
+size_t VirtualDiscFileSystem::ReadDiscSpan(u64 offset, u8 *pointer, s64 size) {
+	s64 done = 0;
+	while (done < size) {
+		const u64 pos = offset + done;
+		int found = -1;
+		u64 nextStart = ~0ULL;
+		for (size_t i = 0; i < fileList.size(); i++) {
+			const u64 start = (u64)fileList[i].firstBlock * 2048;
+			const u64 end = start + fileList[i].totalSize;
+			if (pos >= start && pos < end) {
+				found = (int)i;
+				break;
+			}
+			if (start > pos && start < nextStart)
+				nextStart = start;
+		}
+		if (found < 0) {
+			// Padding between files (or past the last one).
+			const s64 fill = (s64)std::min<u64>((u64)(size - done), nextStart - pos);
+			memset(pointer + done, 0, fill);
+			done += fill;
+			continue;
+		}
+		FileListEntry &file = fileList[found];
+		const u64 fileOffset = pos - (u64)file.firstBlock * 2048;
+		const s64 chunk = (s64)std::min<u64>((u64)(size - done), file.totalSize - fileOffset);
+		if (spanFileIndex_ != found) {
+			spanFile_.Close();
+			spanFile_ = OpenFileEntry(Flags());
+			if (file.handler != NULL)
+				spanFile_.handler = file.handler;
+			if (!spanFile_.Open(basePath, file.fileName, FILEACCESS_READ)) {
+				ERROR_LOG(Log::FileSystem, "VirtualDiscFileSystem: Error opening %s", file.fileName.c_str());
+				spanFileIndex_ = -1;
+				break;
+			}
+			spanFileIndex_ = found;
+		}
+		spanFile_.Seek(fileOffset, FILEMOVE_BEGIN);
+		const size_t got = spanFile_.Read(pointer + done, chunk);
+		done += got;
+		if ((s64)got != chunk)
+			break;
+	}
+	return (size_t)done;
 }
 
 void VirtualDiscFileSystem::CloseFile(u32 handle) {

@@ -201,6 +201,11 @@ private:
 
 	std::vector<FileListEntry> fileList;
 	u32 currentBlockIndex;
+
+	// Raw reads across the disc (an sce_lbn range not starting at a file): the file last read from.
+	size_t ReadDiscSpan(u64 offset, u8 *pointer, s64 size);
+	OpenFileEntry spanFile_{FileSystemFlags::NONE};
+	int spanFileIndex_ = -1;
 	u32 lastReadBlock_;
 
 	std::map<std::string, Handler *> handlers;

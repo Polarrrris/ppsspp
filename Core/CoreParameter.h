@@ -89,6 +89,10 @@ struct CoreParameter {
 	std::string errorString;
 	bool loadGameConfigs = true;
 
+	// Map the PSP-2000 extra 32 MB of RAM (0x0A000000-0x0C000000) without growing the user
+	// partition into it, for an embedder that keeps its own data there.
+	bool mapExtraRam = false;
+
 	bool startBreak = false;
 	std::string *collectDebugOutput = nullptr;
 	bool headLess = false;   // Try to avoid messageboxes etc
