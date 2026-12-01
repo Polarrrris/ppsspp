@@ -38,6 +38,7 @@
 #include "Core/HW/Display.h"
 #include "GPU/Common/DrawEngineCommon.h"
 #include "GPU/Common/FramebufferManagerCommon.h"
+#include "GPU/Common/PpgpuHooks.h"
 #include "GPU/Common/TextureCacheCommon.h"
 #include "GPU/Common/TextureDecoder.h"
 #include "GPU/Common/GPUStateUtils.h"
@@ -710,6 +711,11 @@ TextureApplyResult TextureCacheCommon::ApplyTexture(bool doBind) {
 				// We don't set rehash = true here, the declaration above did it properly.
 			}
 
+			// pphle: hashed recently enough (g_ppgpuTexRehashFrames).
+			if (rehash && g_ppgpuTexRehashFrames > 0 && gpuStats.totals.numFlips - entry->lastHashFrame < g_ppgpuTexRehashFrames) {
+				rehash = false;
+			}
+
 			// CLUT recheck was triggered by a "CLUT twin" (same address, different CLUT) needing a rehash.
 			if (entry->status & TexStatus::HASH_RECHECK) {
 				// If it's reliable, we can skip the sync domain check, since it won't change under us.
@@ -764,6 +770,10 @@ TextureApplyResult TextureCacheCommon::ApplyTexture(bool doBind) {
 					WaitForDepthWrites(entry->addr, (textureBitsPerPixel[entry->format] * entry->bufw * h) / 8);
 				}
 				const u32 newFullHash = skipHash ? 0 : ComputeTextureHash(replacer_, entry->addr, entry->bufw, w, h, swizzled, entry);
+				if (!skipHash) {
+					g_ppgpuTexHashes++;
+					entry->lastHashFrame = gpuStats.totals.numFlips;
+				}
 				if (skipHash || newFullHash != entry->fullhash) {
 					// The texture changed. Throw it in the secondary cache. Then we'll create a new entry later.
 					gpuStats.perFrame.numTexturesChanged++;
@@ -973,6 +983,8 @@ TextureApplyResult TextureCacheCommon::ApplyTexture(bool doBind) {
 	if (!(entry->status & TexStatus::IS_PPGE_ATLAS) && !skipHash) {
 		WaitForDepthWrites(entry->addr, (textureBitsPerPixel[entry->format] * entry->bufw * h) / 8);
 		entry->fullhash = ComputeTextureHash(replacer_, entry->addr, entry->bufw, w, h, swizzled, entry);
+		g_ppgpuTexHashes++;
+		entry->lastHashFrame = gpuStats.totals.numFlips;
 	}
 
 	VERBOSE_LOG(Log::TexCache, "%08x: Creating new texture, hash %08x (maxSeenV=%d), w: %d h: %d, creating", texaddr, entry->fullhash, entry->maxSeenV, w, h);

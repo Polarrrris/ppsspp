@@ -41,6 +41,7 @@
 #include "GPU/Common/TransformCommon.h"
 #include "GPU/Common/VertexReader.h"
 #include "GPU/Common/SoftwareTransformCommon.h"
+#include "GPU/Common/PpgpuHooks.h"
 #include "GPU/ge_constants.h"
 #include "GPU/GPUState.h"
 
@@ -1452,6 +1453,27 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 
 	if (!indexGen.PrimCompatible(prevPrim_, prim) || numDrawVerts_ >= MAX_DEFERRED_DRAW_VERTS || numDrawInds_ >= MAX_DEFERRED_DRAW_INDS || vertexCountInDrawCalls_ + vertexCount > VERTEX_BUFFER_MAX || numVertsToDecode_ + decodeGrowth > VERTEX_BUFFER_MAX || expandedVertsInDrawCalls_ + expanded > VERTEX_BUFFER_MAX) {
 		Flush();
+	}
+	if (g_ppgpuThroughHook) {
+		// Through prims flush one by one so the HUD hook can squeeze each. A 3D prim
+		// must not inherit the last HUD sprite's squeezed scissor: flush any pending
+		// through prim first (the hook runs at flush), then drop the squeeze.
+		static bool pendingThrough = false;
+		if (!(vertTypeID & GE_VTYPE_THROUGH_MASK)) {
+			g_ppgpuNonThroughPrims++;
+			g_ppgpuLast3DTarget = gstate.getFrameBufRawAddress();
+			if (pendingThrough && numDrawInds_ > 0)
+				Flush();
+			pendingThrough = false;
+			if (g_ppgpuScissorActive) {
+				g_ppgpuScissorActive = false;
+				gstate_c.Dirty(DIRTY_VIEWPORTSCISSOR_STATE);
+			}
+		} else {
+			if (numDrawInds_ > 0)
+				Flush();
+			pendingThrough = true;
+		}
 	}
 
 	if (clipInfoFlags & ClipInfoFlags::Valid) {

@@ -423,6 +423,12 @@ public:
 	u32 DisplayFramebufAddr() const {
 		return displayFramebufPtr_;
 	}
+	// Size of the displayed region, normally the PSP's 480x272. Embedders whose game renders a
+	// bigger frame (the LCS recompilation: 512x320) set it to show all of it.
+	void SetDisplaySourceSize(int width, int height) {
+		displaySourceWidth_ = width;
+		displaySourceHeight_ = height;
+	}
 	// Whether the displayed framebuffer has a new frame to present since the last call, for
 	// GPUCommonHW's FramebufferDirty() (really = false) and FramebufferReallyDirty() (really = true),
 	// which each consume their own flags.
@@ -683,6 +689,8 @@ protected:
 	bool needBackBufferYSwap_ = false;
 
 	u32 displayFramebufPtr_ = 0;
+	int displaySourceWidth_ = 480;
+	int displaySourceHeight_ = 272;
 	// For ConsumeDisplayDirty(): the address displayed before the latest switch, whether a switch hasn't
 	// been reported yet (one flag per caller), and how many checks ago the latest switch was.
 	u32 displaySwitchedFromPtr_ = 0;

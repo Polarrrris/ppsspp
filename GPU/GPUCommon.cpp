@@ -15,6 +15,7 @@
 #include "GPU/GeDisasm.h"
 #include "GPU/GPU.h"
 #include "GPU/GPUCommon.h"
+#include "GPU/Common/PpgpuHooks.h"
 #include "GPU/GPUState.h"
 #include "Core/Config.h"
 #include "Core/Core.h"
@@ -664,6 +665,8 @@ u32 GPUCommon::EnqueueList(u32 listpc, u32 stall, int subIntrBase, PSPPointer<Ps
 	}
 
 	gpuStats.perFrame.numEnqueue++;
+	if (g_ppgpuOnEnqueueHook)
+		g_ppgpuOnEnqueueHook(id);
 
 	return id;
 }
@@ -946,6 +949,8 @@ inline void GPUCommon::UpdateState(GPURunState state) {
 
 // This is now called when coreState == CORE_RUNNING_GE, in addition to from the various sceGe commands.
 DLResult GPUCommon::ProcessDLQueue() {
+	if (g_ppgpuDLQueueHook && g_ppgpuDLQueueHook())
+		return DLResult::Done;
 	if (!resumingFromDebugBreak_) {
 		startingTicks = CoreTiming::GetTicks(currentMIPS);
 		cyclesExecuted = 0;
@@ -970,6 +975,10 @@ DLResult GPUCommon::ProcessDLQueue() {
 		DisplayList &list = dls[listIndex];
 
 		if (!resumingFromDebugBreak_) {
+			// A GPU job queued before this list (a frame's output) runs first.
+			if (!list.started && g_ppgpuBeforeListStartHook && !g_ppgpuBeforeListStartHook(listIndex)) {
+				return DLResult::Done;
+			}
 			if (list.state == PSP_GE_DL_STATE_PAUSED) {
 				return DLResult::Done;
 			}
@@ -1033,6 +1042,10 @@ DLResult GPUCommon::ProcessDLQueue() {
 
 		const bool useFastRunLoop = useFastRunLoop_;
 
+		// Executing the list's commands needs no queue state: let the emulator thread enqueue meanwhile.
+		const bool releaseGeLock = g_ppgpuGeLockActive;
+		if (releaseGeLock)
+			g_ppgpuGeLock.unlock();
 		while (gpuState == GPUSTATE_RUNNING) {
 			if (list.pc == list.stall) {
 				gpuState = GPUSTATE_STALL;
@@ -1056,6 +1069,8 @@ DLResult GPUCommon::ProcessDLQueue() {
 					_dbg_assert_(!recorder_.IsActive());
 
 					resumingFromDebugBreak_ = true;
+					if (releaseGeLock)
+						g_ppgpuGeLock.lock();
 					return DLResult::DebugBreak;
 				}
 			}
@@ -1066,6 +1081,9 @@ DLResult GPUCommon::ProcessDLQueue() {
 				gpuState = GPUSTATE_RUNNING;
 			}
 		}
+
+		if (releaseGeLock)
+			g_ppgpuGeLock.lock();
 
 		FinishDeferred();
 		if (debugRecording_)

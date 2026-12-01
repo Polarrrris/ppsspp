@@ -36,6 +36,7 @@
 #include "GPU/Common/VertexDecoderCommon.h"
 #include "GPU/Common/VertexReader.h"
 #include "GPU/Common/DrawEngineCommon.h"
+#include "GPU/Common/PpgpuHooks.h"
 #include "GPU/Software/Clipper.h"
 #include "GPU/Software/GEMath.h"
 
@@ -158,6 +159,26 @@ static int SpriteDepalByte(const TransformedVertex &a, const TransformedVertex &
 	return (int)(((byte % bytesPerPixel) + bytesPerPixel) % bytesPerPixel);
 }
 
+void (*g_ppgpuThroughHook)(TransformedVertex *verts, int count, int prim) = nullptr;
+bool g_ppgpuScissorActive = false;
+int g_ppgpuNonThroughPrims = 0;
+u32 g_ppgpuLast3DTarget = 0;
+bool g_ppgpuCpuCull = true;
+int g_ppgpuTexRehashFrames = 0;
+unsigned g_ppgpuCullTested = 0, g_ppgpuCullCulled = 0, g_ppgpuTexHashes = 0;
+float g_ppgpuScissorAnchor = 0.0f;
+float g_ppgpuScissorScale = 1.0f;
+bool (*g_ppgpuDLQueueHook)() = nullptr;
+thread_local bool g_ppgpuGeDeferHle = false;
+std::vector<std::function<void()>> g_ppgpuGeDeferred;
+std::mutex g_ppgpuGeLock;
+bool g_ppgpuGeLockActive = false;
+std::mutex g_ppgpuGeDeferredMutex;
+void (*g_ppgpuGpuJobHook)(std::function<void()> job) = nullptr;
+bool (*g_ppgpuFramebufferDirtyHook)(bool really) = nullptr;
+void (*g_ppgpuOnEnqueueHook)(int listId) = nullptr;
+bool (*g_ppgpuBeforeListStartHook)(int listId) = nullptr;
+
 SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, int prim, u32 vertType, const DecVtxFormat &decVtxFormat, int numDecodedVerts, int vertsSize, int vertexCount, u16 *&inds, int indsSize, SoftwareTransformResult *result) {
 	// These primitive are not handled.
 	_dbg_assert_(prim != GE_PRIM_KEEP_PREVIOUS && prim != GE_PRIM_TRIANGLE_FAN && prim != GE_PRIM_TRIANGLE_STRIP && prim != GE_PRIM_LINE_STRIP);
@@ -209,6 +230,8 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
 			// Ignore color1 and fog, never used in throughmode anyway.
 			// The w of uv is also never used (hardcoded to 1.0.)
 		}
+		if (g_ppgpuThroughHook)
+			g_ppgpuThroughHook(transformed, numDecodedVerts, prim);
 
 		// Here's the best opportunity to try to detect rectangles used to clear the screen, and
 		// replace them with real clears. This can provide a speedup on certain mobile chips.

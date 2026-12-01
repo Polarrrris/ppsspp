@@ -48,6 +48,7 @@
 #include "Core/HLE/ErrorCodes.h"
 #include "Core/HLE/FunctionWrappers.h"
 #include "Core/HLE/sceDisplay.h"
+#include "GPU/Common/PpgpuHooks.h"
 #include "Core/HLE/sceKernel.h"
 #include "Core/HLE/sceNet.h"
 #include "Core/HLE/scePower.h"
@@ -801,7 +802,11 @@ void hleEnterVblank(u64 userdata, int cyclesLate) {
 		DEBUG_LOG(Log::sceDisplay, "Setting latched framebuffer %08x (prev: %08x)", latchedFramebuf.topaddr, framebuf.topaddr);
 		framebuf = latchedFramebuf;
 		framebufIsLatched = false;
-		gpu->SetDisplayFramebuffer(framebuf.topaddr, framebuf.stride, framebuf.fmt);
+		{
+			const u32 top = framebuf.topaddr, stride = framebuf.stride;
+			const GEBufferFormat fmt = framebuf.fmt;
+			ppgpuRunGpu([top, stride, fmt] { gpu->SetDisplayFramebuffer(top, stride, fmt); });
+		}
 		__DisplayFlip(cyclesLate);
 	} else if (!flippedThisFrame) {
 		// Gotta flip even if sceDisplaySetFramebuf was not called.
@@ -862,7 +867,7 @@ void __DisplayFlip(int cyclesLate) {
 		// NOTICE_LOG(Log::System, "Throttle: %d %d", (int)fastForwardSkipFlip, (int)postEffectRequiresFlip);
 	}
 
-	const bool fbDirty = gpu->FramebufferDirty();
+	const bool fbDirty = g_ppgpuFramebufferDirtyHook ? g_ppgpuFramebufferDirtyHook(false) : gpu->FramebufferDirty();
 
 	Draw::DrawContext *draw = gpu->GetDrawContext();
 
@@ -904,7 +909,7 @@ void __DisplayFlip(int cyclesLate) {
 	}
 
 	// Setting CORE_NEXTFRAME (which Core_NextFrame does) causes a swap.
-	const bool fbReallyDirty = gpu->FramebufferReallyDirty();
+	const bool fbReallyDirty = g_ppgpuFramebufferDirtyHook ? g_ppgpuFramebufferDirtyHook(true) : gpu->FramebufferReallyDirty();
 
 	bool nextFrame = false;
 
@@ -917,7 +922,7 @@ void __DisplayFlip(int cyclesLate) {
 			}
 		}
 		if (nextFrame) {
-			gpu->SetCurFramebufferDirty(fbReallyDirty);
+			ppgpuRunGpu([fbReallyDirty] { gpu->SetCurFramebufferDirty(fbReallyDirty); });
 			if (fbReallyDirty) {
 				DisplayFireActualFlip();
 			}
@@ -957,7 +962,7 @@ void __DisplayFlip(int cyclesLate) {
 		// where we don't have a framebuffer bound, from the last frame. But framebuffermanager still might think
 		// that we're in non-buffered mode.
 		if (gpu->GetFramebufferManagerCommon() && !gpu->GetFramebufferManagerCommon()->UseBufferedRendering() && !g_Config.bSkipBufferEffects) {
-			gpu->GetFramebufferManagerCommon()->ForceUseBufferedRendering(!g_Config.bSkipBufferEffects);
+			ppgpuRunGpu([] { gpu->GetFramebufferManagerCommon()->ForceUseBufferedRendering(!g_Config.bSkipBufferEffects); });
 			gstate_c.skipDrawReason &= ~SKIPDRAW_NON_DISPLAYED_FB;
 		}
 	}
@@ -976,9 +981,9 @@ void __DisplayFlip(int cyclesLate) {
 }
 
 void hleAfterFlip(u64 userdata, int cyclesLate) {
-	gpu->PSPFrame();
+	ppgpuRunGpu([] { gpu->PSPFrame(); });
 
-	PPGeNotifyFrame();
+	ppgpuRunGpu([] { PPGeNotifyFrame(); });
 
 	// This seems like as good a time as any to check if the config changed.
 	if (lagSyncScheduled != WantLagSyncPacing()) {
@@ -1128,7 +1133,11 @@ void __DisplaySetFramebuf(u32 topaddr, int linesize, int pixelFormat, int sync) 
 		framebuf = fbstate;
 		// Also update latchedFramebuf for any sceDisplayGetFramebuf() after this.
 		latchedFramebuf = fbstate;
-		gpu->SetDisplayFramebuffer(framebuf.topaddr, framebuf.stride, framebuf.fmt);
+		{
+			const u32 top = framebuf.topaddr, stride = framebuf.stride;
+			const GEBufferFormat fmt = framebuf.fmt;
+			ppgpuRunGpu([top, stride, fmt] { gpu->SetDisplayFramebuffer(top, stride, fmt); });
+		}
 		// IMMEDIATE means that the buffer is fine. We can just flip immediately.
 		// Doing it in non-buffered though creates problems (black screen) on occasion though
 		// so let's not.

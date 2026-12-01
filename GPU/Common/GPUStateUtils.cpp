@@ -16,6 +16,7 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include "ppsspp_config.h"
+#include <cmath>
 #include <algorithm>
 #include <limits>
 
@@ -31,6 +32,7 @@
 #include "GPU/Common/PresentationCommon.h"
 
 #include "GPU/Common/GPUStateUtils.h"
+#include "GPU/Common/PpgpuHooks.h"
 
 bool IsStencilTestOutputDisabled() {
 	// The mask applies on all stencil ops.
@@ -580,9 +582,16 @@ ReplaceBlendType ReplaceBlendWithShader(GEBufferFormat bufferFormat) {
 void ConvertViewportAndScissor(const DisplayLayoutConfig &config, bool useBufferedRendering, float renderWidth, float renderHeight, int bufferWidth, int bufferHeight, ViewportAndScissor &out) {
 	// Scissor. The scissor needs to be offset by the framebuffer offset.
 	const int scissorX1 = gstate.getScissorX1();
-	const int scissorY1 = gstate.getScissorY1();
+	int scissorY1 = gstate.getScissorY1();
 	const int scissorW = gstate.getScissorX2() + 1 - scissorX1;
-	const int scissorH = gstate.getScissorY2() + 1 - scissorY1;
+	int scissorH = gstate.getScissorY2() + 1 - scissorY1;
+	if (g_ppgpuScissorActive && scissorH > 0) {
+		const float a = g_ppgpuScissorAnchor, k = g_ppgpuScissorScale;
+		const int y1 = (int)std::floor(a + ((float)scissorY1 - a) * k);
+		const int y2 = (int)std::ceil(a + ((float)(scissorY1 + scissorH - 1) - a) * k);
+		scissorY1 = std::max(y1, 0);
+		scissorH = std::max(y2, scissorY1) + 1 - scissorY1;
+	}
 
 	if (useBufferedRendering) {
 		const float renderWidthFactor = (float)renderWidth / (float)bufferWidth;

@@ -1088,6 +1088,16 @@ VkResult VulkanContext::CreateSurface(WindowSystem winsys, void *data1, void *da
 	VkResult retval = VK_SUCCESS;
 
 	switch (winsys) {
+	case WINDOWSYSTEM_SDL:
+	{
+		// Embedders (the LCS bridge) create the surface themselves, e.g. with SDL_Vulkan_CreateSurface:
+		// data1 is a VkResult(*)(VkInstance, void *window, VkSurfaceKHR *), data2 the window.
+		if (!data1) {
+			return VK_ERROR_INITIALIZATION_FAILED;
+		}
+		typedef VkResult (*CreateSurfaceCallback)(VkInstance, void *, VkSurfaceKHR *);
+		return ((CreateSurfaceCallback)data1)(instance_, data2, surface);
+	}
 #ifdef _WIN32
 	case WINDOWSYSTEM_WIN32:
 	{
