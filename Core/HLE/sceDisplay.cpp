@@ -48,6 +48,7 @@
 #include "Core/HLE/ErrorCodes.h"
 #include "Core/HLE/FunctionWrappers.h"
 #include "Core/HLE/sceDisplay.h"
+#include "Core/Recomp/RecompPlugin.h"
 #include "GPU/Common/PpgpuHooks.h"
 #include "Core/HLE/sceKernel.h"
 #include "Core/HLE/sceNet.h"
@@ -466,6 +467,7 @@ void __DisplayDoState(PointerWrap &p) {
 
 	if (p.mode == p.MODE_READ) {
 		gpu->ReapplyGfxState();
+		Recomp::NoteDisplayedFramebuffer(framebuf.topaddr);
 		gpu->SetDisplayFramebuffer(framebuf.topaddr, framebuf.stride, framebuf.fmt);
 	}
 }

@@ -248,6 +248,8 @@ public:
 
 	bool bFastMemory;
 	int iCpuCore;
+	// Run games that have a recompiled plugin on it instead of the JIT (Settings > System > Recompiled).
+	bool bRecompiled;
 	// Run homebrew's Media Engine code (Core/MIPS/MeCore.h). Global for now, in developer settings.
 	bool bEmulateMediaEngine;
 	bool bCheckForNewVersion;

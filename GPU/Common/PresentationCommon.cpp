@@ -42,6 +42,7 @@
 #include "GPU/Common/Overlay.h"
 #include "GPU/Common/PostShader.h"
 #include "GPU/Common/PresentationCommon.h"
+#include "Core/Recomp/RecompPlugin.h"
 #include "GPU/GPUState.h"
 #include "Common/GPU/ShaderTranslation.h"
 
@@ -146,7 +147,7 @@ void CalculateDisplayOutputRect(const DisplayLayoutConfig &config, FRect *rc, fl
 		offsetY = 0.5f;
 		scale = 1.0f;
 	}
-	float aspectRatioAdjust = config.fDisplayAspectRatio;
+	float aspectRatioAdjust = config.fDisplayAspectRatio * Recomp::DisplayAspectAdjust();
 
 	float origRatio = !rotated ? origW / origH : origH / origW;
 	float frameRatio = frame.w / frame.h;

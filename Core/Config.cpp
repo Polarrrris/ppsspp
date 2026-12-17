@@ -578,6 +578,8 @@ static constexpr const char *cPUCoreNames[] = { "Interpreter", "Dynarec/JIT (rec
 static constexpr ConfigSetting cpuSettings[] = {
 	ConfigSetting("CPUCore", SETTING(g_Config, iCpuCore), &DefaultCpuCore, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "CPU Core").Choices(cPUCoreNames),
+	ConfigSetting("RecompiledMode", SETTING(g_Config, bRecompiled), false, CfgFlag::DEFAULT)
+		.Label(I18NCat::SYSTEM, "Recompiled games"),
 	ConfigSetting("SeparateSASThread", SETTING(g_Config, bSeparateSASThread), &DefaultSasThread, CfgFlag::PER_GAME | CfgFlag::REPORT),
 	ConfigSetting("IOTimingMethod", SETTING(g_Config, iIOTimingMethod), IOTIMING_FAST, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "I/O timing method").Choices(iOTimingMethodNames),

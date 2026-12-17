@@ -81,6 +81,7 @@ list(APPEND UISource
 	Settings/GeneralPage.cpp
 	Settings/SystemPage.cpp
 	Settings/ToolsPage.cpp
+	Settings/RecompPage.cpp
 	Settings/VRPage.cpp
 	SettingsPagesDialogScreen.h
 	SettingsPagesDialogScreen.cpp

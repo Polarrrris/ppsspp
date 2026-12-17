@@ -33,6 +33,7 @@
 #include "Common/Serialize/SerializeFuncs.h"
 #include "Core/ConfigValues.h"
 #include "Core/MIPS/MIPS.h"
+#include "Core/Recomp/RecompJit.h"
 #include "Core/MemMap.h"
 #include "Core/MIPS/Interpreter.h"
 #include "Core/MIPS/MIPSTables.h"
@@ -348,6 +349,12 @@ void MIPSState::Init() {
 		jit = MIPSComp::CreateNativeJit(this);
 	} else if (PSP_CoreParameter().cpuCore == CPUCore::IR_INTERPRETER) {
 		jit = new MIPSComp::IRInterpreterJit(this);
+	} else if (PSP_CoreParameter().cpuCore == CPUCore::RECOMPILED) {
+		jit = MIPSComp::CreateRecompJit(this);
+		if (!jit) {
+			// No plugin after all: the interpreter.
+			PSP_CoreParameter().cpuCore = CPUCore::INTERPRETER;
+		}
 	} else {
 		jit = nullptr;
 	}
@@ -396,6 +403,11 @@ const float vfpuPrefixConstants[8] = { 0.f, 1.f, 2.f, 0.5f, 3.f, 1.f / 3.f, 0.25
 
 void MIPSState::UpdateCore(CPUCore desired) {
 	if (PSP_CoreParameter().cpuCore == desired) {
+		return;
+	}
+	// The recompiled core is picked for the game at boot (it needs its plugin's code); the settings screens
+	// asking for the configured core mid-game must not drop it.
+	if (PSP_CoreParameter().cpuCore == CPUCore::RECOMPILED || desired == CPUCore::RECOMPILED) {
 		return;
 	}
 
@@ -524,6 +536,7 @@ int MIPSState::RunLoopUntil(u64 globalTicks) {
 	case CPUCore::JIT:
 	case CPUCore::JIT_IR:
 	case CPUCore::IR_INTERPRETER:
+	case CPUCore::RECOMPILED:
 		while (inDelaySlot) {
 			// We must get out of the delay slot before going into jit.
 			// This normally should never take more than one step...

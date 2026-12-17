@@ -205,6 +205,7 @@ public:
 	SettingItem &Bool(bool *value, SettingText text);
 	SettingItem &Bool(SettingText text, std::function<bool()> get, std::function<void(bool)> set);
 	SettingItem &IntSlider(int *value, int minValue, int maxValue, SettingText text);
+	SettingItem &FloatSlider(float *value, float minValue, float maxValue, SettingText text);
 	SettingItem &Choice(SettingText text, ImageID image = ImageID::invalid());
 	SettingItem &Info(SettingText text, std::string_view rightText);
 	// The items after it start a new group. Not searched.

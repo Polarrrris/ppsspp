@@ -34,6 +34,8 @@ void BuildAudioSettings(SettingsPage *page);
 void BuildNetworkingSettings(SettingsPage *page);
 void BuildToolsSettings(SettingsPage *page);
 void BuildVRSettings(SettingsPage *page);
+// The Recompiled tab: the master switch and, for gameId (or the running game), its plugin's options.
+void BuildRecompiledSettings(SettingsPage *page, const std::string &gameId);
 
 // What the General and System tabs edit that isn't a config setting. The settings screen keeps it, and
 // writes enableReports back when it closes.

@@ -195,6 +195,16 @@ SettingItem &SettingsPage::IntSlider(int *value, int minValue, int maxValue, Set
 	return item;
 }
 
+SettingItem &SettingsPage::FloatSlider(float *value, float minValue, float maxValue, SettingText text) {
+	SettingItem &item = Add(SettingType::FloatSlider, text);
+	item.ptr = value;
+	item.fMinValue = minValue;
+	item.fMaxValue = maxValue;
+	item.fDefaultValue = *value;
+	item.fStep = (maxValue - minValue) / 100.0f;
+	return item;
+}
+
 SettingItem &SettingsPage::Choice(SettingText text, ImageID image) {
 	SettingItem &item = Add(SettingType::Choice, text);
 	item.image = image;

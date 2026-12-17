@@ -156,6 +156,8 @@ void GameSettingsScreen::CreateTabs() {
 		}
 		AddSettingsTab(def.tag, T(I18NCat::MAINSETTINGS, def.title), def.icon ? ImageID(def.icon) : ImageID::invalid(), def.cat, build, def.helpTag);
 	}
+	AddSettingsTab("GameSettingsRecompiled", "Recompiled", ImageID("I_SLIDERS"), I18NCat::SYSTEM,
+		[this](SettingsPage *page) { BuildRecompiledSettings(page, gameID_); }, nullptr);
 }
 
 void GameSettingsScreen::dialogFinished(const Screen *dialog, DialogResult result) {

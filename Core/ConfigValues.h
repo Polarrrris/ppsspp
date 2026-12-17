@@ -96,6 +96,8 @@ enum class CPUCore {
 	JIT = 1,
 	IR_INTERPRETER = 2,
 	JIT_IR = 3,
+	// A statically recompiled game from a plugin (Core/Recomp). Never stored in the config: chosen per game at boot.
+	RECOMPILED = 4,
 };
 
 enum class AdhocServerRelayMode {

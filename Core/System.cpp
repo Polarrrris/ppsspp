@@ -55,6 +55,7 @@
 #include "Core/Debugger/LineInfo.h"
 #include "Core/Debugger/SymbolMap.h"
 #include "Core/System.h"
+#include "Core/Recomp/RecompPlugin.h"
 #include "Core/HLE/HLE.h"
 #include "Core/HLE/Plugins.h"
 #include "Core/HLE/ReplaceTables.h"
@@ -580,6 +581,17 @@ static bool CPU_Init(FileLoader *fileLoader, IdentifiedFileType type, std::strin
 		g_CoreParameter.compat.Load(discId);
 	}
 	ShowCompatWarnings(g_CoreParameter.compat);
+
+	// "Recompiled" mode: a plugin with this game's statically recompiled code replaces the CPU core.
+	Recomp::SetActiveGame("");
+	if (type != IdentifiedFileType::PPSSPP_GE_DUMP && !g_CoreParameter.headLess && Recomp::ShouldUseRecompiled(discId)) {
+		Recomp::SetActiveGame(discId);
+		g_CoreParameter.cpuCore = CPUCore::RECOMPILED;
+		if (Recomp::ActivePlugin()->info->map_extra_ram) {
+			g_CoreParameter.mapExtraRam = true;
+		}
+		INFO_LOG(Log::Boot, "Recompiled mode: %s", Recomp::ActivePlugin()->Name());
+	}
 
 	// This must be before Memory::Init because plugins can override the memory size.
 	if (type != IdentifiedFileType::PPSSPP_GE_DUMP) {
