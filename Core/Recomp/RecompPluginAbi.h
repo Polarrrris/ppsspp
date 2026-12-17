@@ -69,6 +69,10 @@ typedef struct RecompThroughDraw {
 } RecompThroughDraw;
 typedef RecompDrawRemap (*RecompThroughDrawHook)(const RecompThroughDraw *draw);
 
+// Decides for a display list that is about to start (its start address) whether the GE must run it
+// synchronously (nonzero) instead of on the worker thread.
+typedef int32_t (*RecompGeListPolicy)(uint32_t list_start);
+
 typedef struct RecompHostApi {
 	uint32_t abi_version;
 	uint32_t struct_size;
@@ -115,6 +119,12 @@ typedef struct RecompHostApi {
 	void (*set_display_aspect)(float aspect);
 	// Hook the game's 2D draws (HUD remap and such); NULL removes it.
 	void (*set_through_draw_hook)(RecompThroughDrawHook hook);
+
+	// Added after the first release: check struct_size covers it before calling.
+	// Run PPSSPP's GE (display lists) on a worker thread alongside the game code. The policy may be
+	// NULL (every list runs on the worker). Returns nonzero if it is on. Call it from init; a game
+	// that rewrites a list right after enqueueing it must provide the policy.
+	int32_t (*set_ge_async)(RecompGeListPolicy policy);
 } RecompHostApi;
 
 typedef struct RecompPluginInfo {

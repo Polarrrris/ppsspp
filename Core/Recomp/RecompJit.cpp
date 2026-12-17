@@ -9,6 +9,7 @@
 #include "Core/Config.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
+#include "Core/Recomp/RecompGe.h"
 #include "Core/HLE/HLE.h"
 #include "Core/HLE/sceKernelThread.h"
 #include "Core/MIPS/MIPS.h"
@@ -78,7 +79,17 @@ inline uint32_t ServiceFlags() {
 uint32_t HostSyscall(uint32_t op, uint32_t resumePc) {
 	MIPSState *m = Mips();
 	m->pc = resumePc;
-	CallSyscall(m, MIPSOpcode(op));
+	if (Recomp::Ge::Active()) {
+		// While the GE worker may be drawing: wait for it, or hold the queue lock, as the call needs.
+		const Recomp::Ge::Access access = Recomp::Ge::SyscallAccess(op);
+		if (access == Recomp::Ge::Access::Join) {
+			Recomp::Ge::Join();
+		}
+		Recomp::Ge::LockScope ge(access == Recomp::Ge::Access::Lock);
+		CallSyscall(m, MIPSOpcode(op));
+	} else {
+		CallSyscall(m, MIPSOpcode(op));
+	}
 	uint32_t flags = ServiceFlags();
 	if (m->pc != resumePc) {
 		flags |= RECOMP_FLAG_CONTEXT_CHANGED;
@@ -99,7 +110,16 @@ uint32_t HostInterpret(RecompHasCodeFn hasCode, void *user, uint32_t maxSteps) {
 			Core_Stop();
 			return RECOMP_FLAG_YIELD | RECOMP_FLAG_STOPPED;
 		}
-		m->SingleStep();
+		if (Recomp::Ge::Active()) {
+			const Recomp::Ge::Access access = Recomp::Ge::InterpretAccess(m->pc);
+			if (access == Recomp::Ge::Access::Join) {
+				Recomp::Ge::Join();
+			}
+			Recomp::Ge::LockScope ge(access == Recomp::Ge::Access::Lock);
+			m->SingleStep();
+		} else {
+			m->SingleStep();
+		}
 		if (!m->inDelaySlot) {
 			flags = ServiceFlags();
 			if (flags) {
@@ -113,6 +133,10 @@ uint32_t HostInterpret(RecompHasCodeFn hasCode, void *user, uint32_t maxSteps) {
 uint32_t HostChargeCycles(int32_t cycles) {
 	Mips()->downcount -= cycles;
 	return ServiceFlags();
+}
+
+int32_t HostSetGeAsync(RecompGeListPolicy policy) {
+	return Recomp::Ge::Start(policy) ? 1 : 0;
 }
 
 int32_t HostCurrentThread() { return (int32_t)__KernelGetCurThread(); }
@@ -240,6 +264,7 @@ RecompHostApi MakeHostApi() {
 	api.get_bool = &HostGetBool;
 	api.set_display_aspect = &HostSetDisplayAspect;
 	api.set_through_draw_hook = &HostSetThroughDrawHook;
+	api.set_ge_async = &HostSetGeAsync;
 	return api;
 }
 
@@ -249,6 +274,7 @@ class RecompJit : public JitInterface {
 public:
 	RecompJit(MIPSState *mips, Recomp::Plugin *plugin) : mips_(mips), plugin_(plugin) {}
 	~RecompJit() override {
+		Recomp::Ge::Stop();
 		if (plugin_->initialized && plugin_->shutdown) {
 			plugin_->shutdown();
 		}
@@ -273,8 +299,25 @@ public:
 			// A delay slot cannot be entered through the plugin: step out of it first.
 			mips_->SingleStep();
 		}
+		// Whatever ends this loop (frame end, pause, exit), PPSSPP then touches the GPU from this thread:
+		// the GE worker must be idle by then.
+		struct LeaveLoop {
+			~LeaveLoop() { Recomp::Ge::LeaveCpuLoop(); }
+		} leaveLoop;
 		while (true) {
-			CoreTiming::Advance(mips_);
+			if (Recomp::Ge::Active()) {
+				Recomp::Ge::ReplayDeferred();
+			}
+			// Events about to fire may touch the GPU (wait for the worker) or only the GE queue (take its lock).
+			const Recomp::Ge::Access need = Recomp::Ge::Busy() ? Recomp::Ge::EventsAccess((int64_t)CoreTiming::GetTicks(mips_))
+			                                                   : Recomp::Ge::Access::Free;
+			if (need == Recomp::Ge::Access::Join) {
+				Recomp::Ge::Join();
+			}
+			{
+				Recomp::Ge::LockScope ge(need == Recomp::Ge::Access::Lock);
+				CoreTiming::Advance(mips_);
+			}
 			if (coreState != CORE_RUNNING_CPU) {
 				break;
 			}

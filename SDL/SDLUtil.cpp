@@ -59,6 +59,13 @@ bool DetermineVulkanWindowSystem(SDL_Window *window, WindowDesc *desc, std::stri
 	}
 #endif
 #endif  // VK_USE_PLATFORM_METAL_EXT
+#if defined(VK_USE_PLATFORM_DISPLAY_KHR)
+	// KMSDRM (no X11/Wayland): present straight to the display with VK_KHR_display.
+	desc->winsys = WINDOWSYSTEM_DISPLAY;
+	desc->data1 = nullptr;
+	desc->data2 = nullptr;
+	return true;
+#endif
 	if (errorMessage) {
 		*errorMessage = "Unable to determine Vulkan window system from SDL3 window properties";
 	}

@@ -627,6 +627,8 @@ add_library(Core STATIC
 	FileLoaders/ZipFileLoader.cpp
 	FileLoaders/ZipFileLoader.h
 	MIPS/MIPS.cpp
+	Recomp/RecompGe.cpp
+	Recomp/RecompGe.h
 	Recomp/RecompJit.cpp
 	Recomp/RecompPlugin.cpp
 	MIPS/MIPS.h
