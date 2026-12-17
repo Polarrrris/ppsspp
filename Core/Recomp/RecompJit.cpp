@@ -304,7 +304,9 @@ public:
 
 private:
 	bool Start() {
-		const RecompHostApi api = MakeHostApi();
+		// The plugin keeps the pointer for as long as it runs.
+		static RecompHostApi api;
+		api = MakeHostApi();
 		if (plugin_->init(&api) != 0) {
 			ERROR_LOG(Log::CPU, "Recomp plugin %s failed to initialise; running the game on the interpreter", plugin_->Name());
 			return false;
